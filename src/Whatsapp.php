@@ -193,7 +193,7 @@ class Whatsapp extends AbstractProvider
     private function checkConnection(string $subject, string $text): bool
     {
 
-       return true;
+       //return true;
 
 
         $data = $this->notificationChannel->data;
