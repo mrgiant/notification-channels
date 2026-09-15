@@ -195,7 +195,7 @@ class Whatsapp extends AbstractProvider
 
        //return true;
 
-
+        $subject="";
         $data = $this->notificationChannel->data;
 
         if (empty($data['whatsapp_token']) || empty($data['phone_number_id']) || empty($data['phone_no'])) {
