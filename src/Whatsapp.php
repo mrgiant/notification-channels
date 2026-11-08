@@ -44,10 +44,7 @@ class Whatsapp extends AbstractProvider
 
     public function connect(): bool
     {
-        return $this->checkConnection(
-            __('Congratulations! 🎉'),
-            __("You've connected your Whatsapp to Golden Logic Cloud Panel")
-        );
+        return $this->checkConnection();
     }
 
     public function sendMessage(string $subject, string $text, ?string $filePath = null): string
@@ -190,12 +187,16 @@ class Whatsapp extends AbstractProvider
         ]]);
     }
 
-    private function checkConnection(string $subject, string $text): bool
+    /**
+     * Ask the Cloud API to describe the phone number the channel sends from.
+     * That proves the token, the phone number id and the permission between
+     * them without sending anything: a template message as a connection test
+     * fails whenever the template carries a header or takes a different
+     * number of body parameters than the test happens to pass, so a channel
+     * holding a perfectly good document template could never be saved.
+     */
+    private function checkConnection(): bool
     {
-
-       //return true;
-
-       
         $data = $this->notificationChannel->data;
 
         if (empty($data['whatsapp_token']) || empty($data['phone_number_id']) || empty($data['phone_no'])) {
@@ -209,16 +210,47 @@ class Whatsapp extends AbstractProvider
             return false;
         }
 
-        return $this->sendRequest([
-            'messaging_product' => 'whatsapp',
-            'to'                => $this->normalizePhone($data['phone_no']),
-            'type'              => 'template',
-            'template'          => [
-                'name'       => $data['template_name'] ?? 'cloudpanel',
-                'language'   => ['code' => $data['language_code'] ?? 'en_us'],
-                'components' => [$this->bodyComponent([$text])],
-            ],
-        ])->ok();
+        $this->lastError    = null;
+        $this->lastResponse = null;
+
+        $version = $data['api_version'] ?? 'v21.0';
+        $url     = "https://graph.facebook.com/{$version}/{$data['phone_number_id']}";
+
+        try {
+            $response = Http::withToken($data['whatsapp_token'])
+                ->acceptJson()
+                ->get($url, ['fields' => 'id,display_phone_number,verified_name']);
+        } catch (\Throwable $e) {
+            $this->lastError = $e->getMessage();
+            Log::error('[Whatsapp] connection failure', [
+                'channel_id' => $this->notificationChannel->id ?? null,
+                'url'        => $url,
+                'exception'  => $e::class,
+                'message'    => $e->getMessage(),
+            ]);
+            return false;
+        }
+
+        $this->lastResponse = $response->json() ?? [];
+
+        if (! $response->ok() || isset($this->lastResponse['error'])) {
+            $err             = $this->lastResponse['error'] ?? [];
+            $this->lastError = $err['message']
+                ?? ('HTTP ' . $response->status() . ' from WhatsApp Cloud API');
+
+            Log::warning('[Whatsapp] API error', [
+                'channel_id'    => $this->notificationChannel->id ?? null,
+                'http_status'   => $response->status(),
+                'error_code'    => $err['code'] ?? null,
+                'error_subcode' => $err['error_subcode'] ?? null,
+                'error_message' => $this->lastError,
+                'fbtrace_id'    => $err['fbtrace_id'] ?? null,
+            ]);
+
+            return false;
+        }
+
+        return true;
     }
 
     private function sendRequest(array $payload)
