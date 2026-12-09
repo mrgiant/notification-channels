@@ -37,6 +37,7 @@ class Whatsapp extends AbstractProvider
             'whatsapp_token'  => $input['whatsapp_token'] ?? '',
             'phone_number_id' => $input['phone_number_id'] ?? '',
             'template_name'   => $input['template_name'] ?? 'cloudpanel',
+            'document_template_name' => $input['document_template_name'] ?? '',
             'language_code'   => $input['language_code'] ?? 'en_us',
             'api_version'     => $input['api_version'] ?? 'v21.0',
         ];
@@ -63,10 +64,26 @@ class Whatsapp extends AbstractProvider
         }
 
         return $this->sendTemplate(
-            $data['template_name'] ?? 'cloudpanel',
+            $this->templateFor($filePath),
             $data['language_code'] ?? 'en_us',
             $components
         );
+    }
+
+    /**
+     * Meta refuses a message whose header and variables differ from its
+     * template's, so a text message and a document cannot share one template.
+     * A document goes with the channel's document template when it has one.
+     */
+    public function templateFor(?string $filePath = null): string
+    {
+        $data = $this->notificationChannel->data;
+
+        if (! empty($filePath) && ! empty($data['document_template_name'])) {
+            return $data['document_template_name'];
+        }
+
+        return $data['template_name'] ?? 'cloudpanel';
     }
 
     public function sendTemplate(string $templateName, string $languageCode, array $components = [], ?string $to = null): string
