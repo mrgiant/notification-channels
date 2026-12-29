@@ -38,8 +38,9 @@ class Slack extends AbstractProvider
     {
         
             $data = $this->notificationChannel->data;
+            // A message without a subject is the text alone, not "**" above it.
             $connect= Http::post($data['webhook_url'], [
-                'text' => '*'.$subject.'*'."\n".$text,
+                'text' => (trim($subject) === '' ? '' : '*'.$subject.'*'."\n").$text,
             ]);
 
             return $connect->body();
